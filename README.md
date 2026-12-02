@@ -27,6 +27,7 @@
    - [Karnataka Welfare & Guarantee Schemes Directory](#7-karnataka-welfare--guarantee-schemes-directory)
    - [Document Requirement Explorer](#8-document-requirement-explorer)
    - [Kannada First Language Policy & Persistence](#9-kannada-first-language-policy--persistence)
+   - [PWA Resilience, Accessibility, Theme & Compliance Suite](#10-pwa-resilience-accessibility-theme--compliance-suite)
 4. [Hybrid Token, Dynamic Allocation & Prediction Engine](#-hybrid-token-dynamic-allocation--prediction-engine)
 5. [Database Schema & Data Models (SQLAlchemy & Eloquent)](#-database-schema--data-models)
 6. [Complete REST API & WebSocket Documentation](#-complete-rest-api--websocket-documentation)
@@ -35,7 +36,7 @@
    - [Offices, Services & Token Reservations](#center--office-endpoints-apioffices)
    - [Queue Operations, Grievances & Schemes](#real-time-queue-operations-apiqueue)
    - [Laravel 11 Backend API Parity Reference](#laravel-11-backend-api-parity-reference)
-   - [Real-Time WebSocket Protocol](#websocket-protocol-wsqueueoffice_id)
+   - [Real-Time WebSocket Protocol](#websocket-protocol-apiqueuewsoffice_id)
 7. [Security Architecture & Hardening](#-security-architecture--hardening)
 8. [Configuration & Environment Variables](#-configuration--environment-variables)
 9. [Installation & Deployment Instructions](#-installation--deployment-instructions)
@@ -165,7 +166,7 @@ flowchart TB
 
 #### 📝 Multi-Step Token Reservation Engine
 - **Hierarchical Form Flow**: Step 1: Center Selection ➔ Step 2: Service & Document Verification ➔ Step 3: Citizen Demographics & Priority Tagging ➔ Step 4: Time Slot & Instant Direct or OTP Confirmation.
-- **Operating Hours Enforcement**: Automatically verifies current local time against office hours (`09:00 AM - 05:00 PM`) and lunch breaks (`01:00 PM - 02:00 PM`). Prevents same-day booking after 05:00 PM, offering next working day priority scheduling.
+- **Operating Hours Enforcement**: Automatically verifies current local time against office hours (`09:00 AM - 05:00 PM`) and lunch breaks (`12:00 PM - 01:00 PM`). Prevents same-day booking after 05:00 PM, offering next working day priority scheduling.
 - **Real-Time Quota Guard**: Prevents overbooking beyond `max_daily_tokens` configured per center.
 
 #### 🦽 Automated Priority & Vulnerable Citizen Routing
@@ -176,7 +177,7 @@ flowchart TB
   - **Medical & Statutory Emergencies**: Direct assignment into emergency token band `91-100`.
 
 #### 🔐 Flexible Authentication Suite (Direct Phone Login, Firebase & SMTP OTP)
-- **Instant Citizen Phone Login**: One-tap phone login (`/api/auth/citizen-direct-login`) allowing citizens to access bookings, passes, and coupons without mandatory SMS hurdles.
+- **Instant Citizen Phone Login**: One-tap phone login (`/api/auth/citizen-direct-login` on FastAPI, `/api/auth/citizen-login` on Laravel) allowing citizens to access bookings, passes, and coupons without mandatory SMS hurdles.
 - **Firebase SMS Verification**: E.164 phone normalization (`+91`), invisible reCAPTCHA widget handling, and direct SMS verification codes.
 - **Email OTP Verification**: Free SMTP integration (compatible with Gmail SMTP) sending a 6-digit cryptographically secure verification code expiring in 10 minutes.
 - **Instant Demo Bypass**: Permissive test mode for local demonstration and inspection without requiring active SMS credits.
@@ -324,8 +325,16 @@ Each entry itemizes:
 
 In compliance with the **Karnataka Official Language Act** and to maximize digital inclusion for rural citizens across Shivamogga, Nimma Seva defaults strictly to **Kannada (`kn`)**:
 - **Default Locale**: Kannada (`kn`) is the initial default locale upon first landing.
-- **Preference Persistence**: Any language selection (Kannada, English, or Hindi) is stored in browser `localStorage` (`nimma_seva_lang`) and remembered across visits.
+- **Preference Persistence**: Any language selection (Kannada, English, or Hindi) is stored in browser `localStorage` (`nimmaseva-lang` and `nimmaseva-lang-selected`) and remembered across visits.
 - **Voice & Display Parity**: Hall displays, audio announcements, and digital passes render seamlessly in Kannada typography.
+
+### 10. PWA Resilience, Accessibility, Theme & Compliance Suite
+- **Light / Dark Theme Engine (`ThemeContext.tsx`)**: Instant theme switching across the entire citizen portal and admin console.
+- **Installable PWA (`PWAInstallBanner.tsx`)**: Native mobile home-screen install prompt with offline asset caching via `vite-plugin-pwa`.
+- **Resilient Error & Downtime Handling**: `ErrorBoundary.tsx` crash containment and `ServerDownModal.tsx` proactive portal outage alerts.
+- **Government Compliance & Policy Pages**: Dedicated routes for Terms (`/terms`), Privacy Policy aligned with DPDP Act (`/privacy`), Accessibility Statement (`/accessibility`), Hyperlinking Policy (`/hyperlinking`), and Portal Sitemap (`/sitemap`).
+- **Walk-in Kiosk Booking**: Operators can issue walk-in tokens directly via `/api/admin/bookings/walk-in` alongside online citizen reservations.
+- **Hybrid Token Pool Settings (`/admin/settings`)**: Dedicated admin UI for configuring Offline Walk-in Pools 1 & 2, Online Booking Pools 1 & 2, Priority Pool, and Emergency Pool.
 
 ---
 
@@ -399,13 +408,13 @@ Nimma Seva supports **PostgreSQL 15**, **MySQL 8.0**, and **SQLite**. Below are 
 | longitude         | FLOAT              | Geographic Longitude Coordinate        |
 | phone             | VARCHAR            | Landline / Helpdesk Phone              |
 | working_hours     | VARCHAR            | Default "09:00 AM - 05:00 PM"          |
-| lunch_break       | VARCHAR            | Default "01:00 PM - 02:00 PM"          |
+| lunch_break       | VARCHAR            | Default "12:00 PM - 01:00 PM"          |
 | max_daily_tokens  | INTEGER            | Daily Quota Limit                      |
-| server_status     | VARCHAR            | Active / Maintenance / Down            |
-| offline_range     | VARCHAR            | Token bands for offline walk-ins       |
-| online_range      | VARCHAR            | Token bands for web bookings           |
-| priority_range    | VARCHAR            | Token bands for Senior / PwD           |
-| emergency_range   | VARCHAR            | Token bands for emergency cases        |
+| server_status     | VARCHAR            | Active / Busy / Maintenance / Down     |
+| offline_start_range| VARCHAR           | Default "1-10,41-50"                   |
+| online_start_range| VARCHAR            | Default "11-40,51-80"                  |
+| priority_range    | VARCHAR            | Default "81-90"                        |
+| emergency_range   | VARCHAR            | Default "91-100"                       |
 | created_at        | TIMESTAMP          | UTC Creation Timestamp                 |
 +-------------------+--------------------+----------------------------------------+
 
@@ -414,14 +423,14 @@ Nimma Seva supports **PostgreSQL 15**, **MySQL 8.0**, and **SQLite**. Below are 
 +-------------------+--------------------+----------------------------------------+
 | id                | INTEGER / BIGINT   | Primary Key, Auto-increment            |
 | name              | VARCHAR            | Official Scheme / Certificate Name     |
-| code              | VARCHAR (Unique)   | Unique Shortcode (e.g. RD-INC-01)      |
+| code              | VARCHAR (Unique)   | Unique Shortcode (e.g. INC-001)        |
 | category          | VARCHAR            | Revenue, Civil Supplies, Welfare, etc. |
 | fee               | FLOAT              | Official Government Fee (₹)            |
-| avg_time_mins     | INTEGER            | Average counter processing duration    |
+| avg_processing_time_mins | INTEGER     | Average counter processing duration    |
 | daily_capacity    | INTEGER            | Maximum throughput capacity            |
 | is_active         | BOOLEAN            | Enable / Disable service               |
 | server_status     | VARCHAR            | Active / Maintenance / Down            |
-| required_docs     | JSON               | Array of mandatory document strings    |
+| required_documents| JSON               | Array of mandatory document strings    |
 | description       | TEXT               | Informational details                  |
 | created_at        | TIMESTAMP          | UTC Creation Timestamp                 |
 +-------------------+--------------------+----------------------------------------+
@@ -438,8 +447,8 @@ Nimma Seva supports **PostgreSQL 15**, **MySQL 8.0**, and **SQLite**. Below are 
 | age               | INTEGER            | Applicant Age                          |
 | gender            | VARCHAR            | Gender Identity                        |
 | is_priority       | BOOLEAN            | Flag for Priority Queue                |
-| priority_reason   | VARCHAR            | Senior Citizen, PwD, Pregnant, etc.    |
-| booking_type      | VARCHAR            | Online / Walk-in / Priority / Emergency|
+| priority_reason   | VARCHAR            | Senior Citizen, Disability, Pregnant...|
+| booking_type      | VARCHAR            | Online / Offline / Priority / Emergency|
 | office_id         | INTEGER (FK)       | References offices.id                  |
 | service_id        | INTEGER (FK)       | References services.id                 |
 | booking_date      | VARCHAR            | Reservation creation date (YYYY-MM-DD) |
@@ -448,8 +457,7 @@ Nimma Seva supports **PostgreSQL 15**, **MySQL 8.0**, and **SQLite**. Below are 
 | status            | VARCHAR            | Pending/Called/In Progress/Completed...|
 | counter_number    | INTEGER            | Dynamically allocated counter desk     |
 | amount_paid       | FLOAT              | Statutory fee collected                |
-| tatkal_prob       | INTEGER            | Completion likelihood (0 - 100%)       |
-| time_saved_mins   | INTEGER            | Estimated time saved by load balancer  |
+| tatkal_probability| INTEGER            | Completion likelihood (0 - 100%)       |
 | created_at        | TIMESTAMP          | UTC Creation Timestamp                 |
 +-------------------+--------------------+----------------------------------------+
 
@@ -462,10 +470,15 @@ Nimma Seva supports **PostgreSQL 15**, **MySQL 8.0**, and **SQLite**. Below are 
 | next_token        | VARCHAR            | Token on deck                          |
 | active_counters   | INTEGER            | Number of physically staffed desks     |
 | is_paused         | BOOLEAN            | Queue hold toggle                      |
-| counter_matrix    | JSON (Optional)    | Dynamic mapping of counter assignments |
+| counter_allocations| JSON (Optional)   | Dynamic mapping of counter assignments |
 | updated_at        | TIMESTAMP          | Last state transition timestamp        |
 +-------------------+--------------------+----------------------------------------+
 ```
+
+Additional supporting tables in both backends:
+- `schemes`: Welfare scheme metadata (`title`, `category`, `min_age`, `max_age`, `gender_eligibility`, `max_income`, `target_occupation`, `district`, `required_documents`, `benefits`, `apply_link`).
+- `grievances`: Public grievance tickets (`ticket_id` `GRV-XXXXXX`, `citizen_name`, `mobile`, `token_number`, `center_name`, `category`, `description`, `status`, `resolution_notes`, `submitted_at`, `resolved_at`).
+- `audit_logs`: Immutable operator action log (`user_name`, `action`, `details`, `timestamp`).
 
 ---
 
@@ -476,15 +489,16 @@ All REST endpoints reside under prefix `/api`. Interactive OpenAPI Swagger docum
 ### Authentication Endpoints (`/api/auth`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `POST` | `/api/auth/citizen-direct-login` | Instant citizen phone login (no OTP needed; creates session) | No |
-| `POST` | `/api/auth/login` | Authenticate staff/admin using email & password; returns JWT Bearer token | No |
+| `POST` | `/api/auth/citizen-direct-login` | Instant citizen phone login on FastAPI (`/api/auth/citizen-login` on Laravel) | No |
+| `POST` | `/api/auth/login` | Authenticate staff/admin using email & password; returns JWT / Sanctum token | No |
 | `POST` | `/api/auth/register` | Register citizen or staff user account | No |
-| `POST` | `/api/auth/send-email-otp` | Sends a 6-digit verification code via SMTP | No |
-| `POST` | `/api/auth/verify-email-otp`| Verifies 6-digit code for citizen verification | No |
-| `POST` | `/api/auth/send-otp` | Sends citizen phone SMS OTP | No |
-| `POST` | `/api/auth/verify-otp` | Verifies citizen phone SMS OTP | No |
-| `GET` | `/api/auth/me` | Fetch authenticated user profile and roles | **Yes (Bearer)** |
-| `POST` | `/api/auth/logout` | Revoke active access token | **Yes (Bearer)** |
+| `POST` | `/api/auth/send-otp` | Sends citizen verification OTP (Email/SMS) | No |
+| `POST` | `/api/auth/verify-otp` | Verifies OTP code | No |
+| `POST` | `/api/auth/citizen-verify-otp` | Verifies citizen OTP & issues citizen session token (FastAPI) | No |
+| `POST` | `/api/auth/send-email-otp` | Sends 6-digit SMTP email OTP (Laravel) | No |
+| `POST` | `/api/auth/verify-email-otp` | Verifies 6-digit SMTP email OTP (Laravel) | No |
+| `GET` | `/api/auth/me` | Fetch authenticated user profile and roles (Laravel) | **Yes (Bearer)** |
+| `POST` | `/api/auth/logout` | Revoke active access token (Laravel) | **Yes (Bearer)** |
 
 ### Dynamic Counter Matrix Endpoints (`/api/counters`)
 | Method | Endpoint | Description | Auth Required |
@@ -498,72 +512,78 @@ All REST endpoints reside under prefix `/api`. Interactive OpenAPI Swagger docum
 |---|---|---|---|
 | `GET` | `/api/offices` | Retrieve all GramOne & Seva Sindhu offices | No |
 | `GET` | `/api/offices/{id}` | Retrieve specific office metadata, hours, and status | No |
-| `GET` | `/api/offices/nearby` | Query centers sorted by distance (`?lat=13.92&lng=75.56`) | No |
-| `PUT` | `/api/offices/{id}/status` | Toggle center operational status (`Active`/`Maintenance`/`Down`) | **Yes (Admin)** |
+| `GET` | `/api/offices/nearby` | Query centers sorted by distance (`?lat=13.92&lng=75.56`) (Laravel) | No |
+| `PUT` | `/api/offices/{id}/status` | Toggle center operational status (`Active`/`Maintenance`/`Down`) (Laravel) | **Yes (Admin)** |
 
 ### Government Services Endpoints (`/api/services`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `GET` | `/api/services` | List all available citizen services and fees | No |
-| `GET` | `/api/services/{id}` | Inspect service details, requirements, and SLA days | No |
-| `PUT` | `/api/services/{id}/server-status` | Toggle service health state (`Active`/`Maintenance`/`Down`) | **Yes (Admin)** |
+| `GET` | `/api/services/{id}` | Inspect service details, requirements, and SLA | No |
+| `POST` / `PUT` | `/api/services` / `/api/services/{id}` | Create or update service definitions (FastAPI) | **Yes (Admin)** |
+| `PATCH` / `PUT` | `/api/services/{id}/status` (or `/server-status`) | Toggle service health state (`Active`/`Maintenance`/`Down`) | **Yes (Admin)** |
 
 ### Token Reservation & Booking Endpoints (`/api/bookings`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `POST` | `/api/bookings` | Create new citizen token reservation (triggers dynamic counter allocation) | No |
-| `GET` | `/api/bookings` | List all bookings for a center / date filter | **Yes (Staff)** |
+| `GET` | `/api/bookings` | List all bookings for a center / date filter (Laravel; `/api/admin/bookings` on FastAPI) | **Yes (Staff)** |
 | `GET` | `/api/bookings/token/{token_number}` | Fetch token pass details by token code | No |
-| `GET` | `/api/bookings/{id}/pdf` | Stream official ReportLab (or DomPDF) token pass | No |
+| `GET` | `/api/bookings/qr/{token_number}` | Fetch Base64 QR code for token pass (FastAPI) | No |
+| `GET` | `/api/bookings/pdf/{token_number}` | Stream official ReportLab PDF pass (FastAPI; `/api/bookings/{id}/pdf` on Laravel) | No |
 | `POST` | `/api/bookings/{id}/cancel` | Cancel an active booking pass | No |
-| `GET` | `/api/bookings/citizen/phone/{phone}` | Fetch all past/upcoming tokens by phone number | No |
-| `POST` | `/api/bookings/{id}/rating` | Submit citizen satisfaction rating (1-5 stars) | No |
+| `GET` | `/api/bookings/by-phone/{phone}` | Fetch all past/upcoming tokens by phone (FastAPI; `/api/bookings/citizen/phone/{phone}` on Laravel) | No |
+| `POST` | `/api/bookings/{id}/acknowledge-reminder` | Acknowledge queue reminder notification (Laravel) | No |
+| `POST` | `/api/bookings/{id}/rating` | Submit citizen satisfaction rating (1-5 stars) (Laravel) | No |
 
 ### Real-Time Queue Operations (`/api/queue`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/queue/state/{office_id}` | Fetch current queue state (called token, next token, active counters) | No |
-| `POST` | `/api/queue/call-next` | Advance queue and announce next citizen | **Yes (Staff)** |
-| `POST` | `/api/queue/skip` | Skip absent citizen and push to recall buffer | **Yes (Staff)** |
-| `POST` | `/api/queue/recall` | Re-announce current token over display board | **Yes (Staff)** |
-| `POST` | `/api/queue/complete` | Mark citizen served and log statutory collection | **Yes (Staff)** |
-| `POST` | `/api/queue/pause` | Pause / resume queue execution | **Yes (Staff)** |
-| `POST` | `/api/queue/transfer` | Transfer token to a different counter or specialized desk | **Yes (Staff)** |
+| `GET` | `/api/queue/{office_id}` | Fetch current queue state (also `/api/queue/state/{officeId}` on Laravel) | No |
+| `POST` | `/api/queue/{office_id}/control` | Unified queue control action (`call_next`, `skip`, `recall`, `complete`, `pause`, `transfer`) | **Yes (Staff)** |
+| `POST` | `/api/queue/call-next` / `skip` / `recall` / `complete` / `pause` / `cancel` / `transfer` | Granular queue lifecycle endpoints (Laravel Sanctum + RBAC) | **Yes (Staff)** |
 
 ### Public Grievances Endpoints (`/api/grievances`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `POST` | `/api/grievances` | Submit a new citizen grievance; returns `ticket_id` (format: `GRV-XXXXXX`) | No |
-| `GET` | `/api/grievances/{ticket_id}` | Inspect grievance resolution timeline and status | No |
+| `GET` | `/api/grievances/track/{ticket_id}` | Inspect grievance timeline (FastAPI; `/api/grievances/{ticketId}` on Laravel) | No |
 | `GET` | `/api/grievances` | List all grievances (filterable by center & status) | **Yes (Admin)** |
-| `PUT` | `/api/grievances/{id}/status` | Update grievance status and add resolution remarks | **Yes (Admin)** |
+| `PATCH` / `PUT` | `/api/grievances/{ticket_id}/resolve` (or `/{id}/status`) | Update grievance status and add resolution remarks | **Yes (Admin)** |
 
 ### Welfare Schemes Endpoints (`/api/schemes`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
 | `GET` | `/api/schemes` | Retrieve all Karnataka welfare schemes | No |
-| `POST` | `/api/schemes/filter` | Match schemes against user demographics (age, gender, income) | No |
+| `POST` | `/api/schemes/filter` | Match schemes against user demographics (Laravel) | No |
 
-### Analytics & Audit Trails (`/api/analytics` & `/api/admin`)
+### Analytics, Notifications & Admin (`/api/analytics`, `/api/admin`, `/api/public`)
 | Method | Endpoint | Description | Auth Required |
 |---|---|---|---|
-| `GET` | `/api/analytics/summary` | Today's footfall, revenue, no-show rate, hourly splits | **Yes (Admin)** |
-| `GET` | `/api/analytics/export-csv` | Download CSV records of daily booking and collections | **Yes (Admin)** |
+| `GET` | `/api/admin/summary` | Today's footfall, revenue, no-show rate (FastAPI; `/api/analytics/summary` on Laravel) | **Yes (Admin)** |
+| `GET` | `/api/analytics/charts` | Hourly traffic, service demand & weekly trends for Recharts (FastAPI) | No |
+| `GET` | `/api/admin/export/csv` | Download CSV records (FastAPI; `/api/analytics/export-csv` on Laravel) | **Yes (Admin)** |
+| `GET` | `/api/admin/bookings` | List bookings with filters (FastAPI) | **Yes (Admin)** |
+| `PATCH` | `/api/admin/bookings/{booking_id}/status` | Update booking status directly (FastAPI) | **Yes (Admin)** |
+| `POST` | `/api/admin/bookings/walk-in` | Issue walk-in kiosk token (FastAPI) | **Yes (Admin)** |
 | `GET` | `/api/admin/audit-logs` | Retrieve immutable staff action history | **Yes (Admin)** |
+| `GET` / `PUT` | `/api/admin/users` / `/api/admin/users/{id}/role` | List users and manage RBAC roles (Laravel) | **Yes (Admin)** |
+| `POST` | `/api/notifications/subscribe` & `/send` | Push notification subscription & dispatch (FastAPI; `/api/public/notifications/send` on Laravel) | **Yes (Admin)** |
 | `GET` | `/api/public/stats` | Public hero counter statistics (total served, active centers) | No |
 
 ---
 
 ### Laravel 11 Backend API Parity Reference
-The Laravel 11 backend under `laravel-backend/` provides 1:1 route compatibility with the FastAPI backend. You can toggle between backends simply by changing your frontend's `VITE_API_URL`:
+The Laravel 11 backend under `laravel-backend/` provides full REST API coverage with Sanctum + Spatie RBAC (`operator`, `office_admin`, `district_admin`, `auditor`). You can toggle between backends simply by changing your frontend's `VITE_API_URL`:
 - FastAPI Backend: `http://localhost:8000/api`
 - Laravel Backend: `http://localhost:8080/api`
 
 ---
 
-### WebSocket Protocol (`/ws/queue/{office_id}`)
-- Connect via `ws://<HOST>/ws/queue/{office_id}` or `wss://<HOST>/ws/queue/{office_id}`.
-- Instant unidirectional & bidirectional JSON broadcast messages whenever counter states update:
+### WebSocket Protocol (`/api/queue/ws/{office_id}`)
+- **FastAPI**: Connect via `ws://<HOST>/api/queue/ws/{office_id}` or `wss://<HOST>/api/queue/ws/{office_id}`.
+- **Laravel Reverb**: Connect via `ws://<HOST>:6001` listening on `QueueUpdated` broadcast events.
+- Instant JSON broadcast messages whenever counter states update:
 ```json
 {
   "type": "QUEUE_UPDATE",
@@ -584,12 +604,13 @@ The Laravel 11 backend under `laravel-backend/` provides 1:1 route compatibility
 1. **Strict Input Sanitization**:
    - Pydantic v2 schemas reject malformed payloads, enforcing exact phone regexes, 12-digit numeric Aadhaar standards, and sanitized text inputs preventing SQL Injection and Cross-Site Scripting (XSS).
 2. **In-Memory & Redis Rate Limiting**:
-   - Sliding window middleware protects public booking and authentication routes against DDoS and automated credential stuffing attacks.
-3. **Enterprise HTTP Security Headers**:
+   - FastAPI sliding-window middleware (`security_middleware.py`) enforces `100` requests/min globally per IP and `10` requests/min on `/auth/send-otp` and `/auth/login`; Laravel uses named `throttle:auth`, `throttle:otp`, and `throttle:booking` limiters.
+3. **Enterprise HTTP Security Headers & Sanitized Errors**:
    - `Content-Security-Policy`: Restricts unauthorized script injection.
    - `X-Frame-Options: DENY`: Complete clickjacking mitigation.
    - `X-Content-Type-Options: nosniff`: Prevents MIME-sniffing exploits.
    - `Strict-Transport-Security (HSTS)`: Enforces secure TLS encryption.
+   - `Referrer-Policy: strict-origin-when-cross-origin` & `X-XSS-Protection`: Additional browser defense-in-depth, paired with sanitized 500 error responses that never leak stack traces.
 4. **Cryptographic Anti-Counterfeit Verification**:
    - Every digital token pass embeds an anti-fraud security code (`verification_code`) generated with cryptographic entropy, verifiable by staff via the WebRTC QR scanner at the counter desk.
 
@@ -777,8 +798,9 @@ The backend includes automated test suites covering dynamic counter allocation, 
 
 ```bash
 cd backend
-pytest tests/test_counters_and_predictions.py -v
+pytest -v
 ```
+This runs both `tests/test_counters_and_predictions.py` (counter matrix, dynamic allocation, and Tatkal wait-time prediction) and `tests/test_security.py` (security headers, rate limiting, and auth protections).
 
 ---
 
@@ -833,7 +855,7 @@ Nimmaseva/
 │       │   ├── queue_service.py     # Hybrid token range allocator
 │       │   └── token_service.py     # Anti-counterfeit verification codes
 │       └── websockets/
-│           └── connection_manager.py# Real-time WebSocket event broadcaster
+│           └── manager.py           # Real-time WebSocket event broadcaster
 │
 ├── laravel-backend/                 # Laravel 11 Backend Alternative (PHP 8.3)
 │   ├── Dockerfile                   # Multi-stage PHP 8.3-FPM build
@@ -912,7 +934,7 @@ Nimmaseva/
 │       │       ├── Login.tsx        # Staff JWT authentication
 │       │       ├── QueueManagement.tsx # Counter queue control panel & matrix
 │       │       ├── Services.tsx     # Service server status toggle
-│       │       └── Settings.tsx     # Office profile & hours config
+│       │       └── Settings.tsx     # Hybrid token allocation pool configuration
 │       ├── services/
 │       │   └── api.ts               # Axios HTTP client & resilient mock layer
 │       ├── store/
@@ -944,7 +966,7 @@ When an admin navigates to `/admin/queue` or views the **Dynamic Counter Matrix 
 **Yes.** The frontend incorporates a **Resilient Mock Architecture** in [`frontend/src/services/api.ts`](file:///c:/Users/Adithya%20s%20shetty/Nimma%20Seva/Nimmaseva/frontend/src/services/api.ts). If the backend is not connected or network connectivity drops, the app seamlessly defaults to built-in sample data for offices, services, token booking, dynamic counter allocations, and queue management without throwing runtime errors.
 
 ### 5. Why is Kannada the default language?
-In adherence with the **Government of Karnataka language policy**, Kannada (`kn`) is set as the primary default language across the portal to maximize digital accessibility for all citizens across Shivamogga. Citizens can switch to English or Hindi at any time via the top header bar, and their preference is stored in `localStorage` (`nimma_seva_lang`).
+In adherence with the **Government of Karnataka language policy**, Kannada (`kn`) is set as the primary default language across the portal to maximize digital accessibility for all citizens across Shivamogga. Citizens can switch to English or Hindi at any time via the top header bar, and their preference is stored in `localStorage` (`nimmaseva-lang`).
 
 ---
 
